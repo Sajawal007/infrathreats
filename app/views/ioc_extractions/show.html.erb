@@ -1,0 +1,133 @@
+<% content_for :title, "#{@extraction.article_title.presence || 'Results'} — IOC Extractor" %>
+
+<%# ── Back + Header ───────────────────────────────────────────────────────── %>
+<div class="mb-6 flex items-start justify-between gap-4 flex-wrap">
+  <%= link_to "← Back", root_path, class: "btn btn-ghost btn-sm" %>
+
+  <% if @extraction.completed? %>
+    <a href="<%= ioc_extraction_path(@extraction, format: :json) %>"
+       class="btn btn-outline btn-sm gap-2" download>
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+      </svg>
+      Export JSON
+    </a>
+  <% end %>
+</div>
+
+<%# Article meta ─────────────────────────────────────────────────────────── %>
+<div class="card bg-base-200 shadow-xl mb-6">
+  <div class="card-body py-4">
+    <h1 class="text-xl font-bold leading-snug">
+      <%= @extraction.article_title.presence || "Article" %>
+    </h1>
+    <a href="<%= @extraction.url %>" target="_blank" rel="noopener noreferrer"
+       class="text-xs font-mono text-info hover:underline break-all">
+      <%= @extraction.url %>
+    </a>
+
+    <div class="flex flex-wrap gap-2 mt-1 items-center">
+      <% if @extraction.completed? %>
+        <span class="badge badge-success">Completed</span>
+        <span class="text-sm text-base-content/60">
+          <span class="font-bold text-base-content"><%= @extraction.total_ioc_count %></span>
+          IOCs extracted across
+          <%= @extraction.iocs.count { |_, v| v.is_a?(Array) && v.any? } %> categories
+        </span>
+      <% elsif @extraction.failed? %>
+        <span class="badge badge-error">Failed</span>
+        <span class="text-sm text-error/80"><%= @extraction.error_message %></span>
+      <% else %>
+        <span class="badge badge-warning">Pending</span>
+      <% end %>
+      <span class="text-xs text-base-content/40 ml-auto">
+        <%= @extraction.created_at.strftime("%b %d, %Y at %H:%M UTC") %>
+      </span>
+    </div>
+  </div>
+</div>
+
+<% if @extraction.failed? %>
+  <div class="alert alert-error">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+    </svg>
+    <div>
+      <p class="font-bold">Extraction failed</p>
+      <p class="text-sm"><%= @extraction.error_message %></p>
+    </div>
+  </div>
+
+<% elsif @extraction.completed? %>
+
+  <%# ── Summary stat pills ──────────────────────────────────────────────── %>
+  <div class="flex flex-wrap gap-2 mb-6">
+    <% @extraction.ioc_categories.each do |label, meta| %>
+      <% items = @extraction.iocs[meta[:key]] || [] %>
+      <% next if items.empty? %>
+      <a href="#ioc-<%= meta[:key] %>" class="badge <%= meta[:color] %> badge-lg gap-1 cursor-pointer hover:opacity-80">
+        <%= items.length %> <%= label %>
+      </a>
+    <% end %>
+  </div>
+
+  <%# ── IOC Category Cards ───────────────────────────────────────────────── %>
+  <% @extraction.ioc_categories.each do |label, meta| %>
+    <% items = @extraction.iocs[meta[:key]] || [] %>
+    <% next if items.empty? %>
+
+    <div id="ioc-<%= meta[:key] %>" class="card bg-base-200 shadow-lg mb-4"
+         data-controller="clipboard">
+      <div class="card-body py-4">
+
+        <%# Category header %>
+        <div class="flex items-center justify-between mb-3 gap-2 flex-wrap">
+          <h2 class="card-title text-base flex items-center gap-2">
+            <span class="badge <%= meta[:color] %> badge-sm"><%= items.length %></span>
+            <%= label %>
+          </h2>
+          <button class="btn btn-xs btn-outline gap-1"
+                  data-action="click->clipboard#copyAll"
+                  data-clipboard-text-value="<%= items.join("\n") %>">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Copy All
+          </button>
+        </div>
+
+        <%# IOC badges — click to copy individual value %>
+        <div class="flex flex-wrap gap-2" data-clipboard-target="container">
+          <% items.each do |ioc| %>
+            <button class="badge <%= meta[:color] %> badge-outline font-mono text-xs py-3 px-3
+                           cursor-pointer hover:opacity-70 active:scale-95 transition-all
+                           max-w-full text-left whitespace-normal break-all"
+                    title="Click to copy"
+                    data-action="click->clipboard#copyItem"
+                    data-clipboard-text-value="<%= html_escape(ioc) %>">
+              <%= ioc %>
+            </button>
+          <% end %>
+        </div>
+
+      </div>
+    </div>
+  <% end %>
+
+  <% if @extraction.total_ioc_count == 0 %>
+    <div class="text-center py-16 text-base-content/40">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-3 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+              d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <p class="text-lg font-medium">No IOCs found</p>
+      <p class="text-sm mt-1">The article may not contain recognizable threat indicators.</p>
+    </div>
+  <% end %>
+
+<% end %>
+
+<%# Toast notification container %>
+<div id="toast-container" class="toast toast-end toast-bottom z-50 pointer-events-none"></div>
