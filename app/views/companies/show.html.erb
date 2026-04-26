@@ -1,0 +1,91 @@
+<% content_for :title, "#{@company.name} — ThreatIntel" %>
+
+<%# ── Header ──────────────────────────────────────────────────────────────── %>
+<div class="flex items-start justify-between gap-4 mb-6 flex-wrap">
+  <%= link_to "← Companies", companies_path, class: "btn btn-ghost btn-sm" %>
+  <div class="flex gap-2">
+    <%= link_to "Edit", edit_company_path(@company), class: "btn btn-outline btn-sm" %>
+    <%= button_to "Delete", company_path(@company), method: :delete,
+          class: "btn btn-error btn-outline btn-sm",
+          form: { data: { turbo_confirm: "Delete #{@company.name}? This cannot be undone." } } %>
+  </div>
+</div>
+
+<%# ── Company card ────────────────────────────────────────────────────────── %>
+<div class="card bg-base-200 shadow-xl mb-6">
+  <div class="card-body">
+    <div class="flex items-center gap-3">
+      <div class="bg-error/10 rounded-xl p-3">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-2xl font-bold"><%= @company.name %></h1>
+        <p class="text-base-content/50 text-sm">
+          <%= @company.total_entries %> infrastructure entries
+          · added <%= time_ago_in_words(@company.created_at) %> ago
+        </p>
+      </div>
+    </div>
+    <% if @company.description.present? %>
+      <p class="mt-2 text-base-content/70"><%= @company.description %></p>
+    <% end %>
+  </div>
+</div>
+
+<% sections = [
+  { field: :ip_ranges_list,     label: "IP Ranges / Subnets",  color: "badge-error",      icon: "🌐" },
+  { field: :domains_list,       label: "Owned Domains",         color: "badge-warning",    icon: "🔗" },
+  { field: :mail_servers_list,  label: "Mail Servers",          color: "badge-info",       icon: "✉️" },
+  { field: :nameservers_list,   label: "Nameservers",           color: "badge-secondary",  icon: "🔷" },
+  { field: :asns_list,          label: "ASN Numbers",           color: "badge-accent",     icon: "📡" },
+  { field: :technologies_list,  label: "Technologies / Stack",  color: "badge-success",    icon: "⚙️" },
+] %>
+
+<% populated = sections.select { |s| @company.send(s[:field]).any? } %>
+
+<% if populated.any? %>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    <% populated.each do |section| %>
+      <% items = @company.send(section[:field]) %>
+      <div class="card bg-base-200 shadow" data-controller="clipboard">
+        <div class="card-body py-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-semibold flex items-center gap-2">
+              <span><%= section[:icon] %></span>
+              <%= section[:label] %>
+              <span class="badge <%= section[:color] %> badge-sm"><%= items.length %></span>
+            </h2>
+            <button class="btn btn-xs btn-ghost"
+                    data-action="click->clipboard#copyAll"
+                    data-clipboard-text-value="<%= items.join("\n") %>">
+              Copy All
+            </button>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <% items.each do |item| %>
+              <button class="badge <%= section[:color] %> badge-outline font-mono text-xs py-3 px-3
+                             cursor-pointer hover:opacity-70 active:scale-95 transition-all
+                             whitespace-normal break-all text-left"
+                      title="Click to copy"
+                      data-action="click->clipboard#copyItem"
+                      data-clipboard-text-value="<%= html_escape(item) %>">
+                <%= item %>
+              </button>
+            <% end %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% else %>
+  <div class="text-center py-12 text-base-content/40">
+    <p class="text-lg">No infrastructure data added yet.</p>
+    <%= link_to "Edit to add data", edit_company_path(@company), class: "btn btn-outline btn-sm mt-3" %>
+  </div>
+<% end %>
+
+<%# Toast container (reused from show layout) %>
+<div id="toast-container" class="toast toast-end toast-bottom z-50 pointer-events-none"></div>

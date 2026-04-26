@@ -10,9 +10,23 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_04_25_213815) do
+ActiveRecord::Schema[8.0].define(version: 2026_04_26_175029) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "companies", force: :cascade do |t|
+    t.string "name", null: false
+    t.text "description"
+    t.text "ip_ranges"
+    t.text "domains"
+    t.text "mail_servers"
+    t.text "nameservers"
+    t.text "asns"
+    t.text "technologies"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_companies_on_name", unique: true
+  end
 
   create_table "ioc_extractions", force: :cascade do |t|
     t.string "url", null: false

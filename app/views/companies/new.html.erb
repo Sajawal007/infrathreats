@@ -1,0 +1,11 @@
+<% content_for :title, "Add Company — ThreatIntel" %>
+
+<div class="max-w-3xl mx-auto">
+  <div class="mb-6">
+    <%= link_to "← Companies", companies_path, class: "btn btn-ghost btn-sm" %>
+  </div>
+
+  <h1 class="text-2xl font-bold mb-6">Add Company Infrastructure</h1>
+
+  <%= render "form", company: @company %>
+</div>

@@ -1,0 +1,93 @@
+<% content_for :title, "Companies — ThreatIntel" %>
+
+<div class="flex items-center justify-between mb-8">
+  <div>
+    <h1 class="text-3xl font-bold">Company Infrastructure</h1>
+    <p class="text-base-content/50 mt-1 text-sm">
+      Saved infrastructure profiles used alongside IOC extractions for threat analysis.
+    </p>
+  </div>
+  <%= link_to new_company_path, class: "btn btn-error gap-2" do %>
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+    </svg>
+    Add Company
+  <% end %>
+</div>
+
+<% if flash[:notice] %>
+  <div class="alert alert-success mb-6">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
+    </svg>
+    <span><%= flash[:notice] %></span>
+  </div>
+<% end %>
+
+<% if @companies.any? %>
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+    <% @companies.each do |company| %>
+      <div class="card bg-base-200 shadow-lg hover:shadow-xl transition-shadow">
+        <div class="card-body">
+          <div class="flex items-start justify-between gap-2">
+            <h2 class="card-title text-lg"><%= company.name %></h2>
+            <span class="badge badge-ghost badge-sm shrink-0">
+              <%= company.total_entries %> entries
+            </span>
+          </div>
+
+          <% if company.description.present? %>
+            <p class="text-sm text-base-content/60 line-clamp-2"><%= company.description %></p>
+          <% end %>
+
+          <%# Quick-glance infrastructure summary badges %>
+          <div class="flex flex-wrap gap-1 mt-1">
+            <% if company.ip_ranges_list.any? %>
+              <span class="badge badge-error badge-outline badge-sm">
+                <%= company.ip_ranges_list.length %> IP range<%= company.ip_ranges_list.length == 1 ? "" : "s" %>
+              </span>
+            <% end %>
+            <% if company.domains_list.any? %>
+              <span class="badge badge-warning badge-outline badge-sm">
+                <%= company.domains_list.length %> domain<%= company.domains_list.length == 1 ? "" : "s" %>
+              </span>
+            <% end %>
+            <% if company.mail_servers_list.any? %>
+              <span class="badge badge-info badge-outline badge-sm">
+                <%= company.mail_servers_list.length %> mail server<%= company.mail_servers_list.length == 1 ? "" : "s" %>
+              </span>
+            <% end %>
+            <% if company.asns_list.any? %>
+              <span class="badge badge-accent badge-outline badge-sm">
+                <%= company.asns_list.length %> ASN<%= company.asns_list.length == 1 ? "" : "s" %>
+              </span>
+            <% end %>
+            <% if company.technologies_list.any? %>
+              <span class="badge badge-success badge-outline badge-sm">
+                <%= company.technologies_list.length %> tech<%= company.technologies_list.length == 1 ? "" : "s" %>
+              </span>
+            <% end %>
+          </div>
+
+          <div class="card-actions justify-end mt-2">
+            <%= link_to "View", company_path(company), class: "btn btn-ghost btn-xs" %>
+            <%= link_to "Edit", edit_company_path(company), class: "btn btn-ghost btn-xs" %>
+            <%= button_to "Delete", company_path(company), method: :delete,
+                  class: "btn btn-ghost btn-xs text-error",
+                  form: { data: { turbo_confirm: "Delete #{company.name}? This cannot be undone." } } %>
+          </div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% else %>
+  <div class="text-center py-20 text-base-content/30">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-4 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+            d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+    </svg>
+    <p class="text-lg font-medium">No companies yet.</p>
+    <p class="text-sm mt-1 mb-4">Add a company to save its infrastructure profile.</p>
+    <%= link_to "Add your first company", new_company_path, class: "btn btn-error btn-sm" %>
+  </div>
+<% end %>

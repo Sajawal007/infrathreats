@@ -1,0 +1,92 @@
+<%# Shared form partial for new + edit.
+    Renders tag-input fields for each infrastructure category. %>
+
+<% if company.errors.any? %>
+  <div class="alert alert-error mb-6">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+    </svg>
+    <ul class="list-disc list-inside text-sm">
+      <% company.errors.full_messages.each do |msg| %>
+        <li><%= msg %></li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>
+
+<%= form_with model: company, class: "space-y-6" do |f| %>
+
+  <%# ── Company name ──────────────────────────────────────────────────────── %>
+  <div class="form-control">
+    <%= f.label :name, "Company Name", class: "label label-text font-semibold" %>
+    <%= f.text_field :name,
+          placeholder: "Acme Corp",
+          class: "input input-bordered w-full",
+          required: true %>
+  </div>
+
+  <%# ── Description ────────────────────────────────────────────────────────── %>
+  <div class="form-control">
+    <%= f.label :description, "Description / Notes", class: "label label-text font-semibold" %>
+    <%= f.text_area :description,
+          rows: 3,
+          placeholder: "Optional — industry, size, key business context…",
+          class: "textarea textarea-bordered w-full" %>
+  </div>
+
+  <div class="divider text-base-content/40 text-sm">Infrastructure</div>
+
+  <%# ── Infrastructure tag fields ─────────────────────────────────────────── %>
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+    <%= render "companies/tag_field", f: f,
+          field:       :ip_ranges,
+          label:       "IP Ranges / Subnets",
+          placeholder: "10.0.0.0/8  (Enter or comma to add)",
+          color:       "badge-error badge-outline",
+          hint:        "CIDR blocks owned by the company" %>
+
+    <%= render "companies/tag_field", f: f,
+          field:       :domains,
+          label:       "Owned Domains",
+          placeholder: "example.com",
+          color:       "badge-warning badge-outline",
+          hint:        "Apex domains and known subdomains" %>
+
+    <%= render "companies/tag_field", f: f,
+          field:       :mail_servers,
+          label:       "Mail Servers",
+          placeholder: "mail.example.com",
+          color:       "badge-info badge-outline",
+          hint:        "MX record hostnames" %>
+
+    <%= render "companies/tag_field", f: f,
+          field:       :nameservers,
+          label:       "Nameservers",
+          placeholder: "ns1.example.com",
+          color:       "badge-secondary badge-outline",
+          hint:        "Authoritative DNS servers" %>
+
+    <%= render "companies/tag_field", f: f,
+          field:       :asns,
+          label:       "ASN Numbers",
+          placeholder: "AS12345",
+          color:       "badge-accent badge-outline",
+          hint:        "Autonomous system numbers" %>
+
+    <%= render "companies/tag_field", f: f,
+          field:       :technologies,
+          label:       "Technologies / Stack",
+          placeholder: "Windows Server 2019",
+          color:       "badge-success badge-outline",
+          hint:        "OS, software, frameworks in use" %>
+
+  </div>
+
+  <div class="flex justify-end gap-3 pt-2">
+    <%= link_to "Cancel", companies_path, class: "btn btn-ghost" %>
+    <%= f.submit company.persisted? ? "Save Changes" : "Save Infrastructure",
+          class: "btn btn-error" %>
+  </div>
+
+<% end %>

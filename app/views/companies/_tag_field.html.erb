@@ -1,0 +1,31 @@
+<%# Reusable tag-input field partial.
+    Locals: f (form builder), field (symbol), label, placeholder, color, hint %>
+
+<div class="form-control"
+     data-controller="tags"
+     data-tags-color-value="<%= color %>">
+
+  <label class="label">
+    <span class="label-text font-semibold"><%= label %></span>
+    <span class="label-text-alt text-base-content/40"><%= hint %></span>
+  </label>
+
+  <%# Hidden textarea — stores the actual values for form submission %>
+  <%= f.text_area field,
+        class: "hidden",
+        data: { tags_target: "hidden" } %>
+
+  <%# Tag display area %>
+  <div class="flex flex-wrap gap-1.5 min-h-8 mb-2"
+       data-tags-target="list"></div>
+
+  <%# Visible text input %>
+  <input type="text"
+         placeholder="<%= placeholder %>"
+         class="input input-bordered input-sm w-full font-mono"
+         data-tags-target="input"
+         data-action="keydown->tags#onKeydown blur->tags#onBlur"
+         autocomplete="off"
+         autocapitalize="off"
+         spellcheck="false" />
+</div>

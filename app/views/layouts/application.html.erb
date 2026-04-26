@@ -24,8 +24,13 @@
       <div class="navbar-start">
         <%= link_to root_path, class: "flex items-center gap-2 hover:opacity-80 transition-opacity" do %>
           <span class="text-error font-bold text-xl tracking-tight">⚡ ThreatIntel</span>
-          <span class="badge badge-outline badge-sm text-base-content/50">IOC Extractor</span>
         <% end %>
+      </div>
+      <div class="navbar-center hidden sm:flex gap-1">
+        <%= link_to "IOC Extractor", root_path,
+              class: "btn btn-ghost btn-sm #{request.path == root_path || request.path.start_with?('/ioc_extractions') ? 'btn-active' : ''}" %>
+        <%= link_to "Companies", companies_path,
+              class: "btn btn-ghost btn-sm #{request.path.start_with?('/companies') ? 'btn-active' : ''}" %>
       </div>
       <div class="navbar-end">
         <%= link_to "New Extraction", root_path, class: "btn btn-error btn-sm" %>
