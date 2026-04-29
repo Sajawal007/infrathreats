@@ -31,6 +31,8 @@
               class: "btn btn-ghost btn-sm #{request.path == root_path || request.path.start_with?('/ioc_extractions') ? 'btn-active' : ''}" %>
         <%= link_to "Companies", companies_path,
               class: "btn btn-ghost btn-sm #{request.path.start_with?('/companies') ? 'btn-active' : ''}" %>
+        <%= link_to "Analyses", threat_analyses_path,
+              class: "btn btn-ghost btn-sm #{request.path.start_with?('/threat_analyses') ? 'btn-active' : ''}" %>
       </div>
       <div class="navbar-end">
         <%= link_to "New Extraction", root_path, class: "btn btn-error btn-sm" %>

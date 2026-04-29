@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_04_26_175029) do
+ActiveRecord::Schema[8.0].define(version: 2026_04_29_100528) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -39,4 +39,30 @@ ActiveRecord::Schema[8.0].define(version: 2026_04_26_175029) do
     t.index ["created_at"], name: "index_ioc_extractions_on_created_at"
     t.index ["status"], name: "index_ioc_extractions_on_status"
   end
+
+  create_table "threat_analyses", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.bigint "ioc_extraction_id", null: false
+    t.string "status", default: "pending", null: false
+    t.string "mcp_server_url"
+    t.jsonb "assessment", default: {}, null: false
+    t.string "overall_threat_level"
+    t.decimal "cvss_score", precision: 3, scale: 1
+    t.string "model_used"
+    t.integer "input_tokens"
+    t.integer "output_tokens"
+    t.text "error_message"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "ollama_url", default: "http://localhost:11434"
+    t.string "ollama_model", default: "llama3.1:8b"
+    t.index ["company_id"], name: "index_threat_analyses_on_company_id"
+    t.index ["created_at"], name: "index_threat_analyses_on_created_at"
+    t.index ["ioc_extraction_id"], name: "index_threat_analyses_on_ioc_extraction_id"
+    t.index ["overall_threat_level"], name: "index_threat_analyses_on_overall_threat_level"
+    t.index ["status"], name: "index_threat_analyses_on_status"
+  end
+
+  add_foreign_key "threat_analyses", "companies"
+  add_foreign_key "threat_analyses", "ioc_extractions"
 end

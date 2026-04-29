@@ -1,0 +1,83 @@
+<% content_for :title, "Threat Analyses — ThreatIntel" %>
+
+<div class="flex items-center justify-between mb-8">
+  <div>
+    <h1 class="text-3xl font-bold">Threat Analyses</h1>
+    <p class="text-base-content/50 mt-1 text-sm">Claude assessments cross-referencing IOCs with company infrastructure.</p>
+  </div>
+  <%= link_to new_threat_analysis_path, class: "btn btn-error gap-2" do %>
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+    </svg>
+    New Analysis
+  <% end %>
+</div>
+
+<% if flash[:notice] %>
+  <div class="alert alert-success mb-6">
+    <span><%= flash[:notice] %></span>
+  </div>
+<% end %>
+
+<% if @analyses.any? %>
+  <div class="overflow-x-auto rounded-xl border border-base-300">
+    <table class="table table-zebra">
+      <thead>
+        <tr class="bg-base-300/50">
+          <th>Company</th>
+          <th>Article</th>
+          <th class="text-center">Threat Level</th>
+          <th class="text-center">CVSS</th>
+          <th class="text-center">Relevant IOCs</th>
+          <th class="text-right">When</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @analyses.each do |a| %>
+          <tr class="hover">
+            <td class="font-semibold"><%= a.company.name %></td>
+            <td class="max-w-xs">
+              <div class="text-sm truncate"><%= a.ioc_extraction.article_title.presence || "—" %></div>
+              <div class="text-xs text-base-content/40 font-mono truncate"><%= a.ioc_extraction.url %></div>
+            </td>
+            <td class="text-center">
+              <% if a.completed? && a.overall_threat_level %>
+                <span class="badge <%= a.threat_level_badge_class %> badge-sm font-bold">
+                  <%= a.overall_threat_level %>
+                </span>
+              <% elsif a.failed? %>
+                <span class="badge badge-ghost badge-sm">failed</span>
+              <% else %>
+                <span class="badge badge-ghost badge-sm">pending</span>
+              <% end %>
+            </td>
+            <td class="text-center font-mono font-bold <%= a.cvss_color_class %>">
+              <%= a.cvss_score&.to_f&.round(1) || "—" %>
+            </td>
+            <td class="text-center font-mono">
+              <%= a.completed? ? a.relevant_iocs.length : "—" %>
+            </td>
+            <td class="text-right text-xs text-base-content/50">
+              <%= time_ago_in_words(a.created_at) %> ago
+            </td>
+            <td class="text-right">
+              <%= link_to "View →", threat_analysis_path(a), class: "btn btn-ghost btn-xs" %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% else %>
+  <div class="text-center py-20 text-base-content/30">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-4 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+            d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+    </svg>
+    <p class="text-lg font-medium">No analyses yet.</p>
+    <p class="text-sm mt-1 mb-4">Run your first analysis to see Claude's threat assessment.</p>
+    <%= link_to "New Analysis →", new_threat_analysis_path, class: "btn btn-error btn-sm" %>
+  </div>
+<% end %>

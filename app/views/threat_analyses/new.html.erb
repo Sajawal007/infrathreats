@@ -1,0 +1,173 @@
+<% content_for :title, "New Threat Analysis — ThreatIntel" %>
+
+<div class="max-w-2xl mx-auto">
+
+  <div class="mb-6">
+    <%= link_to "← Analyses", threat_analyses_path, class: "btn btn-ghost btn-sm" %>
+  </div>
+
+  <h1 class="text-2xl font-bold mb-2">New Threat Analysis</h1>
+  <p class="text-base-content/50 text-sm mb-8">
+    Select a company and an IOC extraction. The local Ollama model will cross-reference IOCs
+    against the company's infrastructure and return a scored threat assessment.
+  </p>
+
+  <% if @analysis.errors.any? %>
+    <div class="alert alert-error mb-6">
+      <ul class="list-disc list-inside text-sm">
+        <% @analysis.errors.full_messages.each do |msg| %>
+          <li><%= msg %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%= form_with model: @analysis, url: threat_analyses_path,
+                data: { controller: "loading", action: "submit->loading#start" } do |f| %>
+
+    <div class="card bg-base-200 shadow-xl">
+      <div class="card-body space-y-6">
+
+        <%# ── Company ──────────────────────────────────────────────────────── %>
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-semibold">Company</span>
+            <% if @companies.empty? %>
+              <%= link_to "+ Add a company", new_company_path, class: "label-text-alt link link-error" %>
+            <% end %>
+          </label>
+          <% if @companies.any? %>
+            <%= f.select :company_id,
+                  @companies.map { |c| ["#{c.name}  (#{c.total_entries} infra entries)", c.id] },
+                  { include_blank: "— select a company —" },
+                  class: "select select-bordered w-full", required: true %>
+          <% else %>
+            <div class="alert alert-warning text-sm">
+              No companies saved yet.
+              <%= link_to "Add one first →", new_company_path, class: "link font-semibold" %>
+            </div>
+          <% end %>
+        </div>
+
+        <%# ── IOC Extraction ──────────────────────────────────────────────── %>
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-semibold">IOC Extraction</span>
+            <% if @extractions.empty? %>
+              <%= link_to "+ Run an extraction", root_path, class: "label-text-alt link link-error" %>
+            <% end %>
+          </label>
+          <% if @extractions.any? %>
+            <%= f.select :ioc_extraction_id,
+                  @extractions.map { |e|
+                    label = "#{e.article_title.presence || e.url.truncate(60)}  · #{e.total_ioc_count} IOCs · #{time_ago_in_words(e.created_at)} ago"
+                    [label, e.id]
+                  },
+                  { include_blank: "— select an extraction —" },
+                  class: "select select-bordered w-full", required: true %>
+          <% else %>
+            <div class="alert alert-warning text-sm">
+              No completed extractions yet.
+              <%= link_to "Run one first →", root_path, class: "link font-semibold" %>
+            </div>
+          <% end %>
+        </div>
+
+        <div class="divider text-base-content/30 text-xs">Ollama Settings</div>
+
+        <%# ── Ollama URL ──────────────────────────────────────────────────── %>
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-semibold">Ollama URL</span>
+            <span class="label-text-alt text-base-content/40">where Ollama is running</span>
+          </label>
+          <%= f.text_field :ollama_url,
+                placeholder: "http://localhost:11434",
+                value: "http://localhost:11434",
+                class: "input input-bordered w-full font-mono text-sm",
+                autocomplete: "off" %>
+        </div>
+
+        <%# ── Model ──────────────────────────────────────────────────────── %>
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-semibold">Model</span>
+            <span class="label-text-alt text-base-content/40">must be pulled in Ollama</span>
+          </label>
+          <%= f.text_field :ollama_model,
+                placeholder: "llama3.1:8b",
+                value: "llama3.1:8b",
+                class: "input input-bordered w-full font-mono text-sm",
+                autocomplete: "off",
+                spellcheck: "false" %>
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <% [
+              "llama3.1:8b", "llama3.2:3b", "llama3.3:70b",
+              "qwen2.5:7b", "qwen2.5:14b",
+              "mistral", "command-r"
+            ].each do |m| %>
+              <button type="button"
+                      class="badge badge-ghost badge-sm font-mono cursor-pointer hover:badge-outline"
+                      onclick="document.getElementById('model-input').value='<%= m %>'"
+                      id="<%= m == "llama3.1:8b" ? 'model-input-trigger' : '' %>">
+                <%= m %>
+              </button>
+            <% end %>
+          </div>
+          <p class="text-xs text-base-content/40 mt-1">
+            Models with reliable tool calling: <span class="font-mono">llama3.1</span>,
+            <span class="font-mono">qwen2.5</span>, <span class="font-mono">command-r</span>.
+            Smaller models fall back to JSON format mode automatically.
+          </p>
+        </div>
+
+        <div class="card-actions justify-end pt-2">
+          <button type="submit"
+                  class="btn btn-error gap-2"
+                  data-loading-target="button"
+                  <%= "disabled" if @companies.empty? || @extractions.empty? %>>
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
+            </svg>
+            <span data-loading-target="label">Run Analysis</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── Ollama setup hint ────────────────────────────────────────────────── %>
+  <div class="collapse collapse-arrow bg-base-200 mt-4 border border-base-300">
+    <input type="checkbox" />
+    <div class="collapse-title text-sm font-medium text-base-content/60">
+      Ollama not installed yet?
+    </div>
+    <div class="collapse-content text-sm text-base-content/60 font-mono space-y-1">
+      <p class="text-base-content/40 font-sans mb-2">Run these commands to get started:</p>
+      <p># Install Ollama (macOS / Linux)</p>
+      <p>curl -fsSL https://ollama.com/install.sh | sh</p>
+      <br>
+      <p># Pull a model</p>
+      <p>ollama pull llama3.1:8b</p>
+      <br>
+      <p># Ollama starts automatically — verify it's running</p>
+      <p>curl http://localhost:11434/api/tags</p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // Wire up the model quick-select badges to the input
+  document.addEventListener("DOMContentLoaded", () => {
+    const input = document.querySelector("input[name='threat_analysis[ollama_model]']")
+    document.querySelectorAll("[onclick^='document.getElementById']").forEach(btn => {
+      btn.removeAttribute("onclick")
+      btn.addEventListener("click", () => {
+        if (input) input.value = btn.textContent.trim()
+      })
+    })
+  })
+</script>

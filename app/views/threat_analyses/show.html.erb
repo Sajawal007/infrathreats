@@ -1,0 +1,216 @@
+<% content_for :title, "Threat Analysis — #{@analysis.company.name} — ThreatIntel" %>
+
+<%# ── Back + header ────────────────────────────────────────────────────────── %>
+<div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+  <%= link_to "← All Analyses", threat_analyses_path, class: "btn btn-ghost btn-sm" %>
+  <%= link_to "New Analysis", new_threat_analysis_path, class: "btn btn-outline btn-sm" %>
+</div>
+
+<%# ── Meta card ────────────────────────────────────────────────────────────── %>
+<div class="card bg-base-200 shadow-xl mb-6">
+  <div class="card-body py-5">
+    <div class="flex flex-wrap gap-4 items-start justify-between">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-xl font-bold"><%= @analysis.company.name %></h1>
+          <span class="text-base-content/40">×</span>
+          <span class="text-base-content/70 text-sm font-mono truncate max-w-xs">
+            <%= @analysis.ioc_extraction.article_title.presence || @analysis.ioc_extraction.url %>
+          </span>
+        </div>
+        <div class="flex items-center gap-3 mt-1 flex-wrap text-xs text-base-content/40">
+          <span><%= @analysis.created_at.strftime("%b %d, %Y at %H:%M UTC") %></span>
+          <% model = @analysis.model_used.presence || @analysis.ollama_model %>
+          <% if model %>
+            <span class="badge badge-ghost badge-xs font-mono">ollama/<%= model %></span>
+          <% end %>
+          <% if @analysis.ollama_url.present? && @analysis.ollama_url != "http://localhost:11434" %>
+            <span class="font-mono"><%= @analysis.ollama_url %></span>
+          <% end %>
+          <% if @analysis.input_tokens %>
+            <span><%= number_with_delimiter(@analysis.input_tokens) %> prompt / <%= number_with_delimiter(@analysis.output_tokens) %> completion tokens</span>
+          <% end %>
+        </div>
+      </div>
+
+      <%# ── Threat level + CVSS scoreboard ──────────────────────────────── %>
+      <% if @analysis.completed? && @analysis.overall_threat_level %>
+        <div class="flex items-center gap-4">
+          <div class="text-center">
+            <div class="text-xs text-base-content/40 mb-1">Threat Level</div>
+            <span class="badge <%= @analysis.threat_level_badge_class %> badge-lg text-sm font-bold px-4 py-3">
+              <%= @analysis.overall_threat_level %>
+            </span>
+          </div>
+          <div class="divider divider-horizontal"></div>
+          <div class="text-center">
+            <div class="text-xs text-base-content/40 mb-1">CVSS Score</div>
+            <div class="text-3xl font-black <%= @analysis.cvss_color_class %>">
+              <%= @analysis.cvss_score&.to_f&.round(1) || "N/A" %>
+            </div>
+            <div class="text-xs <%= @analysis.cvss_color_class %>"><%= @analysis.cvss_label %></div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>
+
+<%# ════════════════════════════════════════════════════════════════════════════ %>
+<% if @analysis.failed? %>
+
+  <div class="alert alert-error">
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+      <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
+    </svg>
+    <div>
+      <p class="font-bold">Analysis failed</p>
+      <p class="text-sm font-mono"><%= @analysis.error_message %></p>
+    </div>
+  </div>
+
+<% elsif @analysis.completed? %>
+
+  <%# ── Executive Summary ──────────────────────────────────────────────────── %>
+  <% if @analysis.executive_summary.present? %>
+    <div class="card bg-base-200 shadow mb-6">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/70 mb-2 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+          Executive Summary
+        </h2>
+        <p class="text-base-content leading-relaxed"><%= @analysis.executive_summary %></p>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── Threat actor context ───────────────────────────────────────────────── %>
+  <% if @analysis.threat_actor_context.present? %>
+    <div class="card bg-base-200 shadow mb-6">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/70 mb-2 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+          </svg>
+          Threat Actor / Campaign Context
+        </h2>
+        <p class="text-base-content leading-relaxed"><%= @analysis.threat_actor_context %></p>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── Relevant IOCs table ────────────────────────────────────────────────── %>
+  <% if @analysis.relevant_iocs.any? %>
+    <div class="card bg-base-200 shadow mb-6">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/70 mb-3 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+          Relevant IOCs
+          <span class="badge badge-ghost badge-sm"><%= @analysis.relevant_iocs.length %></span>
+        </h2>
+        <div class="overflow-x-auto">
+          <table class="table table-sm">
+            <thead>
+              <tr class="bg-base-300/50">
+                <th>IOC Value</th>
+                <th>Type</th>
+                <th class="text-center">Relevance</th>
+                <th class="text-center">CVSS</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% @analysis.relevant_iocs.sort_by { |i| -(i["cvss_score"] || 0) }.each do |ioc| %>
+                <tr class="hover">
+                  <td class="font-mono text-xs break-all max-w-xs"><%= ioc["value"] %></td>
+                  <td>
+                    <span class="badge badge-ghost badge-xs"><%= ioc["type"] %></span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge <%= @analysis.relevance_badge(ioc["relevance"]) %> badge-sm">
+                      <%= ioc["relevance"] %>
+                    </span>
+                  </td>
+                  <td class="text-center font-mono font-bold <%= @analysis.cvss_color_class %>">
+                    <%= ioc["cvss_score"]&.to_f&.round(1) || "—" %>
+                  </td>
+                  <td class="text-sm text-base-content/70 max-w-sm"><%= ioc["reason"] %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  <% else %>
+    <div class="alert alert-info mb-6">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+      <span>No IOCs were found relevant to this company's infrastructure.</span>
+    </div>
+  <% end %>
+
+  <%# ── Recommended Actions ────────────────────────────────────────────────── %>
+  <% if @analysis.recommended_actions.any? %>
+    <div class="card bg-base-200 shadow mb-6">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/70 mb-3 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          Recommended Actions
+        </h2>
+        <ol class="space-y-2">
+          <% @analysis.recommended_actions.each_with_index do |action, i| %>
+            <li class="flex items-start gap-3">
+              <span class="badge badge-error badge-sm mt-0.5 shrink-0 font-mono"><%= i + 1 %></span>
+              <span class="text-sm text-base-content leading-relaxed"><%= action %></span>
+            </li>
+          <% end %>
+        </ol>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── IOC Categories Summary ──────────────────────────────────────────────── %>
+  <% if @analysis.ioc_categories_summary.any? %>
+    <div class="card bg-base-200 shadow mb-6">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/70 mb-3 text-sm">IOC Category Summary</h2>
+        <dl class="space-y-2">
+          <% @analysis.ioc_categories_summary.each do |category, summary| %>
+            <div class="flex gap-3 text-sm">
+              <dt class="badge badge-ghost badge-sm shrink-0 mt-0.5"><%= category %></dt>
+              <dd class="text-base-content/70"><%= summary %></dd>
+            </div>
+          <% end %>
+        </dl>
+      </div>
+    </div>
+  <% end %>
+
+<% else %>
+  <%# Pending state ─────────────────────────────────────────────────────────── %>
+  <div class="text-center py-16">
+    <span class="loading loading-spinner loading-lg text-error"></span>
+    <p class="mt-4 text-base-content/50">Analysis in progress…</p>
+  </div>
+<% end %>
+
+<%# Links back to source data ─────────────────────────────────────────────── %>
+<div class="flex flex-wrap gap-3 mt-6 text-sm">
+  <%= link_to "View Company Profile →", company_path(@analysis.company), class: "link link-hover text-base-content/50" %>
+  <%= link_to "View IOC Extraction →", ioc_extraction_path(@analysis.ioc_extraction), class: "link link-hover text-base-content/50" %>
+</div>
+
+<div id="toast-container" class="toast toast-end toast-bottom z-50 pointer-events-none"></div>
