@@ -1,4 +1,6 @@
 class IocExtraction < ApplicationRecord
+  has_many :threat_analyses, dependent: :destroy
+
   validates :url, presence: true, format: {
     with: /\Ahttps?:\/\/.+/i,
     message: "must be a valid HTTP or HTTPS URL"
@@ -6,8 +8,15 @@ class IocExtraction < ApplicationRecord
 
   STATUSES = %w[pending completed failed].freeze
 
-  def completed? = status == "completed"
-  def failed?    = status == "failed"
+  def completed?          = status == "completed"
+  def failed?             = status == "failed"
+  def enriched?           = enriched_context["iocs"].present?
+  def enrichment_failed?  = enriched_context["error"].present?
+  def enrichment_pending? = completed? && !enriched? && !enrichment_failed?
+
+  # True when enrichment produced IOCs but regex found none —
+  # all IOCs in the enriched card are LLM-derived from article context.
+  def llm_iocs_only?      = enriched? && total_ioc_count == 0
 
   def total_ioc_count
     return 0 unless iocs.present?

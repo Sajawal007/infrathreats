@@ -1,0 +1,152 @@
+<%#
+  Renders the live bridge tool timeline.
+  Locals: analysis (ThreatAnalysis)
+  Works in both running (pending) and completed states.
+%>
+
+<%
+  all_events   = analysis.scan_events.order(:seq, :created_at, :id)
+  tool_events  = all_events.select { |e| %w[tool_start tool_end].include?(e.event_type) }
+  final_event  = all_events.find   { |e| e.event_type == "final" }
+  error_event  = all_events.find   { |e| e.event_type == "error" }
+
+  # Group tool_start / tool_end by seq so we can render a single row per tool call
+  pairs = tool_events.group_by(&:seq).transform_values do |evts|
+    {
+      start: evts.find { |e| e.event_type == "tool_start" },
+      finish: evts.find { |e| e.event_type == "tool_end" }
+    }
+  end.sort_by { |seq, _| seq.to_i }
+%>
+
+<% if all_events.any? || analysis.scan_events.exists? %>
+  <div class="card bg-base-200 shadow mb-4">
+    <div class="card-body py-4">
+
+      <%# Header %>
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h2 class="font-semibold text-sm text-base-content/60 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+          Bridge Tool Timeline
+        </h2>
+        <div class="flex flex-wrap items-center gap-2 text-xs text-base-content/40">
+          <% if pairs.any? %>
+            <span class="badge badge-ghost badge-xs"><%= pairs.length %> tools</span>
+          <% end %>
+          <% if final_event %>
+            <% dur_ms = final_event.ts_ms %>
+            <% if dur_ms %>
+              <span class="badge badge-ghost badge-xs font-mono"><%= (dur_ms / 1000.0).round(1) %>s total</span>
+            <% end %>
+            <span class="badge <%= final_event.status == 'ok' ? 'badge-success' : 'badge-error' %> badge-xs">
+              <%= final_event.status == "ok" ? "completed" : "failed" %>
+            </span>
+          <% elsif analysis.pending? %>
+            <span class="loading loading-ring loading-xs text-warning"></span>
+            <span>running...</span>
+          <% end %>
+        </div>
+      </div>
+
+      <%# Error banner %>
+      <% if error_event %>
+        <div class="alert alert-error alert-sm text-xs mb-3 py-2">
+          <span>Bridge error: <%= error_event.result %></span>
+        </div>
+      <% end %>
+
+      <%# Tool rows %>
+      <% if pairs.any? %>
+        <div class="space-y-1.5">
+          <% pairs.each do |seq, pair| %>
+            <% se = pair[:start]; fe = pair[:finish] %>
+            <% in_progress = fe.nil? %>
+            <% elapsed_ms  = fe && se ? (fe.ts_ms.to_i - se.ts_ms.to_i) : nil %>
+            <% elapsed_s   = elapsed_ms ? (elapsed_ms / 1000.0).round(1) : nil %>
+            <%
+              row_bg = if in_progress
+                "bg-base-300/30 border border-warning/20"
+              elsif fe&.status == "ok"
+                "bg-base-300/40"
+              else
+                "bg-error/5 border border-error/20"
+              end
+            %>
+
+            <div class="flex items-start gap-3 px-3 py-2 rounded-lg <%= row_bg %>">
+
+              <%# Sequence badge %>
+              <span class="badge badge-ghost badge-xs font-mono mt-0.5 shrink-0 w-6 text-center">
+                <%= seq %>
+              </span>
+
+              <%# Main content %>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <%# Tool name — strip bolt__ prefix for readability %>
+                  <span class="font-mono text-xs text-info font-semibold">
+                    <%= (se&.tool || "unknown").sub(/\Abolt__/, "") %>
+                  </span>
+
+                  <%# Status badge %>
+                  <% if in_progress %>
+                    <span class="loading loading-ring loading-xs text-warning"></span>
+                  <% elsif fe&.status == "ok" %>
+                    <span class="badge badge-success badge-xs">ok</span>
+                  <% else %>
+                    <span class="badge badge-error badge-xs"><%= fe&.status || "?" %></span>
+                  <% end %>
+
+                  <%# Elapsed time %>
+                  <% if elapsed_s %>
+                    <span class="text-xs text-base-content/40 ml-auto font-mono"><%= elapsed_s %>s</span>
+                  <% elsif in_progress %>
+                    <span class="text-xs text-base-content/30 ml-auto italic">in progress...</span>
+                  <% end %>
+                </div>
+
+                <%# Args line %>
+                <% if se&.args.present? %>
+                  <div class="text-xs text-base-content/50 font-mono mt-0.5 break-all">
+                    <%= se.args.truncate(200) %>
+                  </div>
+                <% end %>
+
+                <%# Result — collapsible to keep the timeline compact %>
+                <% if fe&.result.present? %>
+                  <details class="mt-1.5">
+                    <summary class="cursor-pointer text-xs text-base-content/40 select-none hover:text-base-content/60">
+                      Show result (<%= fe.result.length %> chars)
+                    </summary>
+                    <pre class="mt-1 text-xs text-base-content/60 font-mono whitespace-pre-wrap overflow-x-auto max-h-52 bg-base-100/50 rounded p-2"><%= fe.result.truncate(3_000) %></pre>
+                  </details>
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+
+      <% elsif analysis.pending? %>
+        <%# No tool events yet — bridge hasn't called any tools %>
+        <div class="flex items-center gap-2 text-xs text-base-content/30 py-2">
+          <span class="loading loading-dots loading-xs"></span>
+          Waiting for bridge to start sending events...
+        </div>
+      <% end %>
+
+      <%# Final output (collapsed by default — can be large) %>
+      <% if final_event&.result.present? %>
+        <details class="mt-3 border-t border-base-300 pt-3">
+          <summary class="cursor-pointer text-xs font-semibold text-base-content/50 select-none hover:text-base-content/70">
+            Final bridge report (<%= final_event.result.length %> chars)
+          </summary>
+          <pre class="mt-2 text-xs text-base-content/60 font-mono whitespace-pre-wrap overflow-x-auto max-h-96 bg-base-100/50 rounded p-2"><%= final_event.result.truncate(8_000) %></pre>
+        </details>
+      <% end %>
+
+    </div>
+  </div>
+<% end %>

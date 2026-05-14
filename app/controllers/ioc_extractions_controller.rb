@@ -17,10 +17,12 @@ class IocExtractionsController < ApplicationController
     begin
       result = IocExtractorService.new(@extraction.url).call
       @extraction.update!(
-        article_title: result[:title],
-        iocs: result[:iocs],
-        status: "completed"
+        article_title:   result[:title],
+        iocs:            result[:iocs],
+        article_content: result[:article_content],
+        status:          "completed"
       )
+      IocEnrichmentJob.perform_later(@extraction.id)
     rescue => e
       @extraction.update!(status: "failed", error_message: e.message)
     end
@@ -30,5 +32,11 @@ class IocExtractionsController < ApplicationController
 
   def show
     @extraction = IocExtraction.find(params[:id])
+  end
+
+  def destroy
+    extraction = IocExtraction.find(params[:id])
+    extraction.destroy!
+    redirect_to root_path, notice: "Extraction deleted."
   end
 end

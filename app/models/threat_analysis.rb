@@ -1,6 +1,7 @@
 class ThreatAnalysis < ApplicationRecord
   belongs_to :company
   belongs_to :ioc_extraction
+  has_many :scan_events, dependent: :destroy
 
   validates :company,        presence: true
   validates :ioc_extraction, presence: true
@@ -11,13 +12,73 @@ class ThreatAnalysis < ApplicationRecord
   def failed?    = status == "failed"
   def pending?   = status == "pending"
 
-  # ── Assessment helpers ────────────────────────────────────────────────────
+  # Append a timestamped progress entry and persist immediately.
+  # Safe to call from background jobs — uses update_columns to skip callbacks.
+  def log_progress(message)
+    entry = { "at" => Time.current.utc.iso8601, "msg" => message }
+    update_columns(progress_log: progress_log + [entry])
+  end
 
-  def executive_summary     = assessment["executive_summary"]
-  def relevant_iocs         = assessment["relevant_iocs"]         || []
-  def recommended_actions   = assessment["recommended_actions"]   || []
-  def threat_actor_context  = assessment["threat_actor_context"]
-  def ioc_categories_summary = assessment["ioc_categories_summary"] || {}
+  # ── Bridge response accessors ─────────────────────────────────────────────
+  # The bridge may return different key names. Each accessor tries the most
+  # common variants so the show page doesn't need brittle key lookups.
+
+  def analysis_text
+    assessment["analysis"] ||
+      assessment["result"]  ||
+      assessment["output"]  ||
+      assessment["executive_summary"]
+  end
+
+  def executive_summary
+    assessment["executive_summary"] ||
+      assessment["summary"]         ||
+      assessment["analysis"]&.truncate(400)
+  end
+
+  def findings
+    assessment["findings"] ||
+      assessment["vulnerabilities"] ||
+      assessment["issues"] ||
+      []
+  end
+
+  def tool_outputs
+    assessment["tool_outputs"] ||
+      assessment["tools"]       ||
+      assessment["scan_results"] ||
+      {}
+  end
+
+  def recommended_actions
+    assessment["recommended_actions"] ||
+      assessment["recommendations"]   ||
+      assessment["remediation"]       ||
+      []
+  end
+
+  def threat_actor_context
+    assessment["threat_actor_context"] ||
+      assessment["threat_actor"]       ||
+      assessment["attribution"]
+  end
+
+  def ioc_categories_summary
+    assessment["ioc_categories_summary"] ||
+      assessment["ioc_summary"] ||
+      {}
+  end
+
+  def relevant_iocs
+    assessment["relevant_iocs"] ||
+      assessment["matched_iocs"] ||
+      assessment["ioc_matches"]  ||
+      []
+  end
+
+  def bridge_elapsed
+    assessment["elapsed"] || assessment["duration"] || assessment["total_duration"]
+  end
 
   # ── Styling helpers ───────────────────────────────────────────────────────
 
@@ -55,10 +116,10 @@ class ThreatAnalysis < ApplicationRecord
 
   def relevance_badge(relevance)
     case relevance&.upcase
-    when "DIRECT"      then "badge-error"
-    when "INDIRECT"    then "badge-warning"
-    when "CONTEXTUAL"  then "badge-info"
-    else                    "badge-ghost"
+    when "DIRECT"     then "badge-error"
+    when "INDIRECT"   then "badge-warning"
+    when "CONTEXTUAL" then "badge-info"
+    else                   "badge-ghost"
     end
   end
 end

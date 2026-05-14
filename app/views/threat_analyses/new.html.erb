@@ -8,8 +8,8 @@
 
   <h1 class="text-2xl font-bold mb-2">New Threat Analysis</h1>
   <p class="text-base-content/50 text-sm mb-8">
-    Select a company and an IOC extraction. The local Ollama model will cross-reference IOCs
-    against the company's infrastructure and return a scored threat assessment.
+    Sends IOCs + company infrastructure to the Ollama bridge, which routes context
+    to the appropriate MCP tools (nmap, nuclei, etc.) and returns a scored assessment.
   </p>
 
   <% if @analysis.errors.any? %>
@@ -26,15 +26,13 @@
                 data: { controller: "loading", action: "submit->loading#start" } do |f| %>
 
     <div class="card bg-base-200 shadow-xl">
-      <div class="card-body space-y-6">
+      <div class="card-body space-y-5">
 
         <%# ── Company ──────────────────────────────────────────────────────── %>
         <div class="form-control">
           <label class="label">
             <span class="label-text font-semibold">Company</span>
-            <% if @companies.empty? %>
-              <%= link_to "+ Add a company", new_company_path, class: "label-text-alt link link-error" %>
-            <% end %>
+            <%= link_to "+ Add", new_company_path, class: "label-text-alt link link-error" if @companies.empty? %>
           </label>
           <% if @companies.any? %>
             <%= f.select :company_id,
@@ -43,8 +41,7 @@
                   class: "select select-bordered w-full", required: true %>
           <% else %>
             <div class="alert alert-warning text-sm">
-              No companies saved yet.
-              <%= link_to "Add one first →", new_company_path, class: "link font-semibold" %>
+              No companies yet. <%= link_to "Add one →", new_company_path, class: "link font-semibold" %>
             </div>
           <% end %>
         </div>
@@ -53,72 +50,103 @@
         <div class="form-control">
           <label class="label">
             <span class="label-text font-semibold">IOC Extraction</span>
-            <% if @extractions.empty? %>
-              <%= link_to "+ Run an extraction", root_path, class: "label-text-alt link link-error" %>
-            <% end %>
+            <%= link_to "+ Run one", root_path, class: "label-text-alt link link-error" if @extractions.empty? %>
           </label>
           <% if @extractions.any? %>
             <%= f.select :ioc_extraction_id,
                   @extractions.map { |e|
-                    label = "#{e.article_title.presence || e.url.truncate(60)}  · #{e.total_ioc_count} IOCs · #{time_ago_in_words(e.created_at)} ago"
+                    label = "#{e.article_title.presence || e.url.truncate(55)}  · #{e.total_ioc_count} IOCs · #{time_ago_in_words(e.created_at)} ago"
                     [label, e.id]
                   },
                   { include_blank: "— select an extraction —" },
                   class: "select select-bordered w-full", required: true %>
           <% else %>
             <div class="alert alert-warning text-sm">
-              No completed extractions yet.
-              <%= link_to "Run one first →", root_path, class: "link font-semibold" %>
+              No extractions yet. <%= link_to "Run one →", root_path, class: "link font-semibold" %>
             </div>
           <% end %>
         </div>
 
-        <div class="divider text-base-content/30 text-xs">Ollama Settings</div>
-
-        <%# ── Ollama URL ──────────────────────────────────────────────────── %>
+        <%# ── Scan target ─────────────────────────────────────────────────── %>
         <div class="form-control">
           <label class="label">
-            <span class="label-text font-semibold">Ollama URL</span>
-            <span class="label-text-alt text-base-content/40">where Ollama is running</span>
+            <span class="label-text font-semibold">Scan Target</span>
+            <span class="label-text-alt text-base-content/40">hostname or IP passed to the bridge</span>
           </label>
-          <%= f.text_field :ollama_url,
-                placeholder: "http://localhost:11434",
-                value: "http://localhost:11434",
+          <%= f.text_field :bridge_target,
+                placeholder: "e.g. 45.33.32.156  or  scanme.nmap.org",
                 class: "input input-bordered w-full font-mono text-sm",
-                autocomplete: "off" %>
+                autocomplete: "off",
+                spellcheck:   "false" %>
+          <p class="text-xs text-base-content/40 mt-1">
+            Leave blank to auto-derive from the first IOC IP → first IOC domain → company domain.
+          </p>
+        </div>
+
+        <%# ── Instructions ───────────────────────────────────────────────── %>
+        <div class="form-control">
+          <label class="label">
+            <span class="label-text font-semibold">Instructions</span>
+            <span class="label-text-alt text-base-content/40">guidance for the bridge</span>
+          </label>
+          <%= f.text_area :analysis_instructions,
+                rows: 2,
+                placeholder: "fast triage only — no full nuclei",
+                class: "textarea textarea-bordered w-full text-sm" %>
+          <p class="text-xs text-base-content/40 mt-1">
+            Controls which MCP tools the bridge invokes. Leave blank for smart defaults.
+          </p>
+        </div>
+
+        <div class="divider text-base-content/30 text-xs">Bridge Settings</div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+
+          <%# ── Bridge URL ─────────────────────────────────────────────── %>
+          <div class="form-control sm:col-span-2">
+            <label class="label">
+              <span class="label-text font-semibold">Bridge URL</span>
+            </label>
+            <%= f.text_field :bridge_url,
+                  value: "http://localhost:8080",
+                  class: "input input-bordered w-full font-mono text-sm",
+                  autocomplete: "off" %>
+          </div>
+
+          <%# ── Timeout ────────────────────────────────────────────────── %>
+          <div class="form-control">
+            <label class="label">
+              <span class="label-text font-semibold">Timeout (s)</span>
+            </label>
+            <%= f.number_field :bridge_timeout,
+                  value: 1200,
+                  min: 30, max: 7200,
+                  class: "input input-bordered w-full" %>
+          </div>
+
         </div>
 
         <%# ── Model ──────────────────────────────────────────────────────── %>
         <div class="form-control">
           <label class="label">
             <span class="label-text font-semibold">Model</span>
-            <span class="label-text-alt text-base-content/40">must be pulled in Ollama</span>
+            <span class="label-text-alt text-base-content/40">must be available in your Ollama bridge</span>
           </label>
           <%= f.text_field :ollama_model,
-                placeholder: "llama3.1:8b",
-                value: "llama3.1:8b",
-                class: "input input-bordered w-full font-mono text-sm",
+                id:          "model-input",
+                value:       "qwen2.5:7b-bolt",
+                class:       "input input-bordered w-full font-mono text-sm",
                 autocomplete: "off",
-                spellcheck: "false" %>
-          <div class="flex flex-wrap gap-1.5 mt-2">
-            <% [
-              "llama3.1:8b", "llama3.2:3b", "llama3.3:70b",
-              "qwen2.5:7b", "qwen2.5:14b",
-              "mistral", "command-r"
-            ].each do |m| %>
+                spellcheck:   "false" %>
+          <div class="flex flex-wrap gap-1.5 mt-2" id="model-badges">
+            <% %w[qwen2.5:7b-bolt qwen2.5:14b llama3.1:8b llama3.3:70b mistral].each do |m| %>
               <button type="button"
                       class="badge badge-ghost badge-sm font-mono cursor-pointer hover:badge-outline"
-                      onclick="document.getElementById('model-input').value='<%= m %>'"
-                      id="<%= m == "llama3.1:8b" ? 'model-input-trigger' : '' %>">
+                      data-model="<%= m %>">
                 <%= m %>
               </button>
             <% end %>
           </div>
-          <p class="text-xs text-base-content/40 mt-1">
-            Models with reliable tool calling: <span class="font-mono">llama3.1</span>,
-            <span class="font-mono">qwen2.5</span>, <span class="font-mono">command-r</span>.
-            Smaller models fall back to JSON format mode automatically.
-          </p>
         </div>
 
         <div class="card-actions justify-end pt-2">
@@ -138,36 +166,13 @@
     </div>
   <% end %>
 
-  <%# ── Ollama setup hint ────────────────────────────────────────────────── %>
-  <div class="collapse collapse-arrow bg-base-200 mt-4 border border-base-300">
-    <input type="checkbox" />
-    <div class="collapse-title text-sm font-medium text-base-content/60">
-      Ollama not installed yet?
-    </div>
-    <div class="collapse-content text-sm text-base-content/60 font-mono space-y-1">
-      <p class="text-base-content/40 font-sans mb-2">Run these commands to get started:</p>
-      <p># Install Ollama (macOS / Linux)</p>
-      <p>curl -fsSL https://ollama.com/install.sh | sh</p>
-      <br>
-      <p># Pull a model</p>
-      <p>ollama pull llama3.1:8b</p>
-      <br>
-      <p># Ollama starts automatically — verify it's running</p>
-      <p>curl http://localhost:11434/api/tags</p>
-    </div>
-  </div>
-
 </div>
 
 <script>
-  // Wire up the model quick-select badges to the input
-  document.addEventListener("DOMContentLoaded", () => {
-    const input = document.querySelector("input[name='threat_analysis[ollama_model]']")
-    document.querySelectorAll("[onclick^='document.getElementById']").forEach(btn => {
-      btn.removeAttribute("onclick")
-      btn.addEventListener("click", () => {
-        if (input) input.value = btn.textContent.trim()
-      })
+  document.getElementById("model-badges")?.querySelectorAll("[data-model]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const input = document.getElementById("model-input")
+      if (input) input.value = btn.dataset.model
     })
   })
 </script>

@@ -3,7 +3,18 @@
 <%# ── Back + header ────────────────────────────────────────────────────────── %>
 <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
   <%= link_to "← All Analyses", threat_analyses_path, class: "btn btn-ghost btn-sm" %>
-  <%= link_to "New Analysis", new_threat_analysis_path, class: "btn btn-outline btn-sm" %>
+  <div class="flex gap-2">
+    <%= link_to "New Analysis", new_threat_analysis_path, class: "btn btn-outline btn-sm" %>
+    <%= button_to threat_analysis_path(@analysis),
+          method: :delete,
+          form: { data: { turbo_confirm: "Delete this analysis? This cannot be undone." } },
+          class: "btn btn-error btn-outline btn-sm gap-1" do %>
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+      </svg>
+      Delete
+    <% end %>
+  </div>
 </div>
 
 <%# ── Meta card ────────────────────────────────────────────────────────────── %>
@@ -11,45 +22,55 @@
   <div class="card-body py-5">
     <div class="flex flex-wrap gap-4 items-start justify-between">
       <div>
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap mb-1">
           <h1 class="text-xl font-bold"><%= @analysis.company.name %></h1>
-          <span class="text-base-content/40">×</span>
-          <span class="text-base-content/70 text-sm font-mono truncate max-w-xs">
+          <span class="text-base-content/30">×</span>
+          <span class="text-base-content/70 text-sm truncate max-w-sm">
             <%= @analysis.ioc_extraction.article_title.presence || @analysis.ioc_extraction.url %>
           </span>
         </div>
-        <div class="flex items-center gap-3 mt-1 flex-wrap text-xs text-base-content/40">
-          <span><%= @analysis.created_at.strftime("%b %d, %Y at %H:%M UTC") %></span>
+
+        <div class="flex flex-wrap gap-2 text-xs text-base-content/40 items-center">
+          <span><%= @analysis.created_at.strftime("%b %d, %Y · %H:%M UTC") %></span>
+
+          <% if @analysis.bridge_target.present? %>
+            <span class="badge badge-ghost badge-xs font-mono">
+              target: <%= @analysis.bridge_target %>
+            </span>
+          <% end %>
+
           <% model = @analysis.model_used.presence || @analysis.ollama_model %>
-          <% if model %>
-            <span class="badge badge-ghost badge-xs font-mono">ollama/<%= model %></span>
+          <span class="badge badge-ghost badge-xs font-mono"><%= model %></span>
+
+          <% if @analysis.bridge_elapsed %>
+            <span><%= @analysis.bridge_elapsed.round(1) %>s</span>
           <% end %>
-          <% if @analysis.ollama_url.present? && @analysis.ollama_url != "http://localhost:11434" %>
-            <span class="font-mono"><%= @analysis.ollama_url %></span>
-          <% end %>
-          <% if @analysis.input_tokens %>
-            <span><%= number_with_delimiter(@analysis.input_tokens) %> prompt / <%= number_with_delimiter(@analysis.output_tokens) %> completion tokens</span>
+
+          <% if @analysis.input_tokens.present? %>
+            <span><%= number_with_delimiter(@analysis.input_tokens) %> / <%= number_with_delimiter(@analysis.output_tokens) %> tokens</span>
           <% end %>
         </div>
       </div>
 
       <%# ── Threat level + CVSS scoreboard ──────────────────────────────── %>
       <% if @analysis.completed? && @analysis.overall_threat_level %>
-        <div class="flex items-center gap-4">
+        <div class="flex items-center gap-4 shrink-0">
           <div class="text-center">
             <div class="text-xs text-base-content/40 mb-1">Threat Level</div>
             <span class="badge <%= @analysis.threat_level_badge_class %> badge-lg text-sm font-bold px-4 py-3">
               <%= @analysis.overall_threat_level %>
             </span>
           </div>
-          <div class="divider divider-horizontal"></div>
-          <div class="text-center">
-            <div class="text-xs text-base-content/40 mb-1">CVSS Score</div>
-            <div class="text-3xl font-black <%= @analysis.cvss_color_class %>">
-              <%= @analysis.cvss_score&.to_f&.round(1) || "N/A" %>
+          <% if @analysis.cvss_score %>
+            <div class="divider divider-horizontal m-0"></div>
+            <div class="text-center">
+              <div class="text-xs text-base-content/40 mb-1">CVSS</div>
+              <div class="text-3xl font-black <%= @analysis.cvss_color_class %>">
+                <%= @analysis.cvss_score.to_f.round(1) %>
+              </div>
+              <div class="text-xs <%= @analysis.cvss_color_class %>"><%= @analysis.cvss_label %></div>
             </div>
-            <div class="text-xs <%= @analysis.cvss_color_class %>"><%= @analysis.cvss_label %></div>
-          </div>
+          <% end %>
         </div>
       <% end %>
     </div>
@@ -57,6 +78,7 @@
 </div>
 
 <%# ════════════════════════════════════════════════════════════════════════════ %>
+
 <% if @analysis.failed? %>
 
   <div class="alert alert-error">
@@ -65,133 +87,98 @@
     </svg>
     <div>
       <p class="font-bold">Analysis failed</p>
-      <p class="text-sm font-mono"><%= @analysis.error_message %></p>
+      <p class="text-sm font-mono mt-1"><%= @analysis.error_message %></p>
     </div>
   </div>
 
 <% elsif @analysis.completed? %>
 
-  <%# ── Executive Summary ──────────────────────────────────────────────────── %>
-  <% if @analysis.executive_summary.present? %>
-    <div class="card bg-base-200 shadow mb-6">
+  <%# ── Warn if structured Ollama step failed but bridge output was saved ──── %>
+  <% if @analysis.assessment["ollama_error"].present? %>
+    <div class="alert alert-warning mb-4 text-sm">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+      </svg>
+      <div>
+        <p class="font-semibold">Structured assessment unavailable — bridge output saved.</p>
+        <p class="font-mono text-xs mt-0.5"><%= @analysis.assessment["ollama_error"] %></p>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── 1. Full analysis text (main narrative from the bridge) ────────────── %>
+  <% if @analysis.analysis_text.present? %>
+    <div class="card bg-base-200 shadow mb-4">
       <div class="card-body py-4">
-        <h2 class="font-semibold text-base-content/70 mb-2 flex items-center gap-2">
+        <h2 class="font-semibold text-base-content/60 text-sm mb-3 flex items-center gap-2">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
-          Executive Summary
+          Analysis
         </h2>
-        <p class="text-base-content leading-relaxed"><%= @analysis.executive_summary %></p>
+        <div class="text-sm text-base-content leading-relaxed whitespace-pre-wrap"><%= @analysis.analysis_text %></div>
       </div>
     </div>
   <% end %>
 
-  <%# ── Threat actor context ───────────────────────────────────────────────── %>
+  <%# ── 2. Threat actor context ────────────────────────────────────────────── %>
   <% if @analysis.threat_actor_context.present? %>
-    <div class="card bg-base-200 shadow mb-6">
+    <div class="card bg-base-200 shadow mb-4">
       <div class="card-body py-4">
-        <h2 class="font-semibold text-base-content/70 mb-2 flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-          </svg>
-          Threat Actor / Campaign Context
-        </h2>
-        <p class="text-base-content leading-relaxed"><%= @analysis.threat_actor_context %></p>
+        <h2 class="font-semibold text-base-content/60 text-sm mb-2">Threat Actor / Campaign</h2>
+        <p class="text-sm text-base-content leading-relaxed"><%= @analysis.threat_actor_context %></p>
       </div>
     </div>
   <% end %>
 
-  <%# ── Relevant IOCs table ────────────────────────────────────────────────── %>
-  <% if @analysis.relevant_iocs.any? %>
-    <div class="card bg-base-200 shadow mb-6">
+  <%# ── 3. Findings (bridge tool discoveries) ────────────────────────────── %>
+  <% findings = @analysis.findings %>
+  <% if findings.any? %>
+    <div class="card bg-base-200 shadow mb-4">
       <div class="card-body py-4">
-        <h2 class="font-semibold text-base-content/70 mb-3 flex items-center gap-2">
+        <h2 class="font-semibold text-base-content/60 text-sm mb-3 flex items-center gap-2">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                   d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
-          Relevant IOCs
-          <span class="badge badge-ghost badge-sm"><%= @analysis.relevant_iocs.length %></span>
+          Findings
+          <span class="badge badge-ghost badge-sm"><%= findings.length %></span>
         </h2>
-        <div class="overflow-x-auto">
-          <table class="table table-sm">
-            <thead>
-              <tr class="bg-base-300/50">
-                <th>IOC Value</th>
-                <th>Type</th>
-                <th class="text-center">Relevance</th>
-                <th class="text-center">CVSS</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% @analysis.relevant_iocs.sort_by { |i| -(i["cvss_score"] || 0) }.each do |ioc| %>
-                <tr class="hover">
-                  <td class="font-mono text-xs break-all max-w-xs"><%= ioc["value"] %></td>
-                  <td>
-                    <span class="badge badge-ghost badge-xs"><%= ioc["type"] %></span>
-                  </td>
-                  <td class="text-center">
-                    <span class="badge <%= @analysis.relevance_badge(ioc["relevance"]) %> badge-sm">
-                      <%= ioc["relevance"] %>
+        <ul class="space-y-2">
+          <% findings.each do |finding| %>
+            <li class="flex items-start gap-2 text-sm">
+              <span class="text-error mt-0.5">▸</span>
+              <% if finding.is_a?(Hash) %>
+                <span>
+                  <% if finding["severity"] %>
+                    <span class="badge badge-xs <%= finding['severity']&.upcase == 'HIGH' || finding['severity']&.upcase == 'CRITICAL' ? 'badge-error' : 'badge-warning' %> mr-1">
+                      <%= finding["severity"] %>
                     </span>
-                  </td>
-                  <td class="text-center font-mono font-bold <%= @analysis.cvss_color_class %>">
-                    <%= ioc["cvss_score"]&.to_f&.round(1) || "—" %>
-                  </td>
-                  <td class="text-sm text-base-content/70 max-w-sm"><%= ioc["reason"] %></td>
-                </tr>
+                  <% end %>
+                  <%= finding["description"] || finding["title"] || finding["message"] || finding.to_json %>
+                </span>
+              <% else %>
+                <span class="text-base-content leading-relaxed"><%= finding %></span>
               <% end %>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  <% else %>
-    <div class="alert alert-info mb-6">
-      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-      </svg>
-      <span>No IOCs were found relevant to this company's infrastructure.</span>
-    </div>
-  <% end %>
-
-  <%# ── Recommended Actions ────────────────────────────────────────────────── %>
-  <% if @analysis.recommended_actions.any? %>
-    <div class="card bg-base-200 shadow mb-6">
-      <div class="card-body py-4">
-        <h2 class="font-semibold text-base-content/70 mb-3 flex items-center gap-2">
-          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
-          </svg>
-          Recommended Actions
-        </h2>
-        <ol class="space-y-2">
-          <% @analysis.recommended_actions.each_with_index do |action, i| %>
-            <li class="flex items-start gap-3">
-              <span class="badge badge-error badge-sm mt-0.5 shrink-0 font-mono"><%= i + 1 %></span>
-              <span class="text-sm text-base-content leading-relaxed"><%= action %></span>
             </li>
           <% end %>
-        </ol>
+        </ul>
       </div>
     </div>
   <% end %>
 
-  <%# ── IOC Categories Summary ──────────────────────────────────────────────── %>
-  <% if @analysis.ioc_categories_summary.any? %>
-    <div class="card bg-base-200 shadow mb-6">
+  <%# ── 3b. IOC categories summary ────────────────────────────────────────── %>
+  <% cat_summary = @analysis.ioc_categories_summary %>
+  <% if cat_summary.any? %>
+    <div class="card bg-base-200 shadow mb-4">
       <div class="card-body py-4">
-        <h2 class="font-semibold text-base-content/70 mb-3 text-sm">IOC Category Summary</h2>
-        <dl class="space-y-2">
-          <% @analysis.ioc_categories_summary.each do |category, summary| %>
-            <div class="flex gap-3 text-sm">
-              <dt class="badge badge-ghost badge-sm shrink-0 mt-0.5"><%= category %></dt>
-              <dd class="text-base-content/70"><%= summary %></dd>
+        <h2 class="font-semibold text-base-content/60 text-sm mb-3">IOC Category Breakdown</h2>
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+          <% cat_summary.each do |category, description| %>
+            <div class="flex flex-col">
+              <dt class="text-xs font-mono font-semibold text-base-content/50 uppercase tracking-wide"><%= category %></dt>
+              <dd class="text-sm text-base-content/80 mt-0.5"><%= description %></dd>
             </div>
           <% end %>
         </dl>
@@ -199,18 +186,188 @@
     </div>
   <% end %>
 
+  <%# ── 4. Relevant IOCs ───────────────────────────────────────────────────── %>
+  <% relevant = @analysis.relevant_iocs %>
+  <% if relevant.any? %>
+    <div class="card bg-base-200 shadow mb-4">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/60 text-sm mb-3 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          Relevant IOCs
+          <span class="badge badge-ghost badge-sm"><%= relevant.length %></span>
+        </h2>
+        <div class="overflow-x-auto">
+          <table class="table table-sm">
+            <thead>
+              <tr class="bg-base-300/50">
+                <th>Value</th>
+                <th>Type</th>
+                <th class="text-center">Relevance</th>
+                <th class="text-center">CVSS</th>
+                <th>Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% relevant.sort_by { |i| -(i["cvss_score"] || i["score"] || 0) }.each do |ioc| %>
+                <tr class="hover">
+                  <td class="font-mono text-xs break-all max-w-xs">
+                    <%= ioc["value"] || ioc["ioc"] || ioc["indicator"] %>
+                  </td>
+                  <td>
+                    <span class="badge badge-ghost badge-xs">
+                      <%= ioc["type"] || ioc["ioc_type"] || "—" %>
+                    </span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge <%= @analysis.relevance_badge(ioc["relevance"]) %> badge-sm">
+                      <%= ioc["relevance"] || "—" %>
+                    </span>
+                  </td>
+                  <td class="text-center font-mono font-bold <%= @analysis.cvss_color_class %>">
+                    <%= (ioc["cvss_score"] || ioc["score"])&.to_f&.round(1) || "—" %>
+                  </td>
+                  <td class="text-sm text-base-content/70 max-w-sm">
+                    <%= ioc["reason"] || ioc["description"] %>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── 5. Bridge tool timeline ────────────────────────────────────────────── %>
+  <%= render "scan_timeline", analysis: @analysis %>
+
+  <%# ── 6. Recommended actions ─────────────────────────────────────────────── %>
+  <% actions = @analysis.recommended_actions %>
+  <% if actions.any? %>
+    <div class="card bg-base-200 shadow mb-4">
+      <div class="card-body py-4">
+        <h2 class="font-semibold text-base-content/60 text-sm mb-3 flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+          </svg>
+          Recommended Actions
+        </h2>
+        <ol class="space-y-2">
+          <% actions.each_with_index do |action, i| %>
+            <li class="flex items-start gap-3">
+              <span class="badge badge-error badge-sm mt-0.5 shrink-0 font-mono"><%= i + 1 %></span>
+              <span class="text-sm text-base-content leading-relaxed">
+                <%= action.is_a?(Hash) ? (action["action"] || action["description"] || action.to_json) : action %>
+              </span>
+            </li>
+          <% end %>
+        </ol>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── 7. Job log (collapsible) ─────────────────────────────────────────── %>
+  <% if @analysis.progress_log.any? %>
+    <details class="collapse collapse-arrow bg-base-200 border border-base-300 mb-4">
+      <summary class="collapse-title text-sm font-medium text-base-content/50 cursor-pointer">
+        Job Log
+        <span class="badge badge-ghost badge-xs ml-2"><%= @analysis.progress_log.length %> steps</span>
+      </summary>
+      <div class="collapse-content pt-2">
+        <ol class="space-y-1.5">
+          <% @analysis.progress_log.each_with_index do |entry, i| %>
+            <li class="flex items-start gap-3 text-xs">
+              <span class="badge badge-ghost badge-xs font-mono mt-0.5 shrink-0"><%= i + 1 %></span>
+              <span class="text-base-content/70 break-words flex-1"><%= entry["msg"] %></span>
+              <span class="text-base-content/30 whitespace-nowrap shrink-0">
+                <%= Time.parse(entry["at"]).strftime("%H:%M:%S") rescue entry["at"] %>
+              </span>
+            </li>
+          <% end %>
+        </ol>
+      </div>
+    </details>
+  <% end %>
+
+  <%# ── 8. Raw JSON (collapsible) ─────────────────────────────────────────── %>
+  <details class="collapse collapse-arrow bg-base-200 border border-base-300 mb-4">
+    <summary class="collapse-title text-sm font-medium text-base-content/50 cursor-pointer">
+      Raw bridge response
+    </summary>
+    <div class="collapse-content">
+      <pre class="text-xs font-mono text-base-content/60 whitespace-pre-wrap overflow-x-auto pt-2"><%= JSON.pretty_generate(@analysis.assessment) %></pre>
+    </div>
+  </details>
+
 <% else %>
-  <%# Pending state ─────────────────────────────────────────────────────────── %>
-  <div class="text-center py-16">
-    <span class="loading loading-spinner loading-lg text-error"></span>
-    <p class="mt-4 text-base-content/50">Analysis in progress…</p>
+  <%# ── Pending: poll every 4s until the job completes ─────────────────────── %>
+  <div data-controller="polling" data-polling-interval-value="4000"></div>
+
+  <%# Status banner %>
+  <div class="flex flex-wrap items-center gap-3 mb-4 p-3 rounded-xl bg-base-200 border border-base-300">
+    <span class="loading loading-spinner loading-sm text-warning"></span>
+    <div class="flex-1 min-w-0">
+      <p class="font-semibold text-sm text-base-content/80">Analysis in progress</p>
+      <p class="text-xs text-base-content/40">Auto-refreshes every 4s · Bridge timeout: <span class="font-mono"><%= @analysis.bridge_timeout %>s</span></p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs">
+      <span class="badge badge-ghost badge-sm font-mono"><%= @analysis.ollama_model %></span>
+      <% if @analysis.bridge_target.present? %>
+        <span class="badge badge-ghost badge-sm font-mono">→ <%= @analysis.bridge_target %></span>
+      <% end %>
+    </div>
+  </div>
+
+  <%# Live tool timeline (grows as bridge events arrive) %>
+  <%= render "scan_timeline", analysis: @analysis %>
+
+  <%# Ollama progress log (step 2 — structured assessment) %>
+  <div class="card bg-base-200 border border-base-300 mb-4">
+    <div class="card-body py-4">
+      <h2 class="font-semibold text-base-content/60 text-sm mb-3 flex items-center gap-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+        </svg>
+        Job Log
+        <span class="badge badge-ghost badge-xs"><%= @analysis.progress_log.length %> steps</span>
+      </h2>
+
+      <% if @analysis.progress_log.any? %>
+        <ol class="space-y-2">
+          <% @analysis.progress_log.each_with_index do |entry, i| %>
+            <li class="flex items-start gap-3 text-sm">
+              <span class="badge badge-ghost badge-xs font-mono mt-0.5 shrink-0"><%= i + 1 %></span>
+              <div class="flex-1 min-w-0">
+                <span class="text-base-content/80 break-words"><%= entry["msg"] %></span>
+                <span class="text-base-content/30 text-xs ml-2 whitespace-nowrap">
+                  <%= Time.parse(entry["at"]).strftime("%H:%M:%S UTC") rescue entry["at"] %>
+                </span>
+              </div>
+            </li>
+          <% end %>
+        </ol>
+        <div class="flex items-center gap-2 mt-3 text-xs text-base-content/30">
+          <span class="loading loading-dots loading-xs"></span>
+          waiting for next update...
+        </div>
+      <% else %>
+        <p class="text-sm text-base-content/30 italic">Job queued — waiting for worker...</p>
+        <div class="flex items-center gap-2 mt-2 text-xs text-base-content/30">
+          <span class="loading loading-dots loading-xs"></span>
+        </div>
+      <% end %>
+    </div>
   </div>
 <% end %>
 
-<%# Links back to source data ─────────────────────────────────────────────── %>
-<div class="flex flex-wrap gap-3 mt-6 text-sm">
-  <%= link_to "View Company Profile →", company_path(@analysis.company), class: "link link-hover text-base-content/50" %>
-  <%= link_to "View IOC Extraction →", ioc_extraction_path(@analysis.ioc_extraction), class: "link link-hover text-base-content/50" %>
+<div class="flex flex-wrap gap-3 mt-4 text-sm">
+  <%= link_to "Company Profile →", company_path(@analysis.company), class: "link link-hover text-base-content/40" %>
+  <%= link_to "IOC Extraction →", ioc_extraction_path(@analysis.ioc_extraction), class: "link link-hover text-base-content/40" %>
 </div>
 
 <div id="toast-container" class="toast toast-end toast-bottom z-50 pointer-events-none"></div>

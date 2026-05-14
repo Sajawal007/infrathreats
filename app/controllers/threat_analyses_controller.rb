@@ -23,13 +23,7 @@ class ThreatAnalysesController < ApplicationController
     end
 
     @analysis.save!
-
-    begin
-      ThreatAnalysisService.new(@analysis).call
-    rescue => e
-      # Error already persisted by the service; show results page which handles failed state
-    end
-
+    ThreatAnalysisJob.perform_later(@analysis.id)
     redirect_to threat_analysis_path(@analysis)
   end
 
@@ -37,9 +31,19 @@ class ThreatAnalysesController < ApplicationController
     @analysis = ThreatAnalysis.includes(:company, :ioc_extraction).find(params[:id])
   end
 
+  def destroy
+    analysis = ThreatAnalysis.find(params[:id])
+    analysis.destroy!
+    redirect_to threat_analyses_path, notice: "Analysis deleted."
+  end
+
   private
 
   def analysis_params
-    params.require(:threat_analysis).permit(:company_id, :ioc_extraction_id, :ollama_url, :ollama_model)
+    params.require(:threat_analysis).permit(
+      :company_id, :ioc_extraction_id,
+      :bridge_url, :ollama_model,
+      :bridge_target, :analysis_instructions, :bridge_timeout
+    )
   end
 end

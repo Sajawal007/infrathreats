@@ -47,7 +47,7 @@ class IocExtractorService
     text, title = parse_html(html)
     text  = refang(text)
     iocs  = extract_iocs(text)
-    { title: title, iocs: iocs }
+    { title: title, iocs: iocs, article_content: text }
   end
 
   private

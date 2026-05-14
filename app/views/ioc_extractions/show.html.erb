@@ -4,16 +4,28 @@
 <div class="mb-6 flex items-start justify-between gap-4 flex-wrap">
   <%= link_to "← Back", root_path, class: "btn btn-ghost btn-sm" %>
 
-  <% if @extraction.completed? %>
-    <a href="<%= ioc_extraction_path(@extraction, format: :json) %>"
-       class="btn btn-outline btn-sm gap-2" download>
+  <div class="flex gap-2">
+    <% if @extraction.completed? %>
+      <a href="<%= ioc_extraction_path(@extraction, format: :json) %>"
+         class="btn btn-outline btn-sm gap-2" download>
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        </svg>
+        Export JSON
+      </a>
+    <% end %>
+
+    <%= button_to ioc_extraction_path(@extraction),
+          method: :delete,
+          form: { data: { turbo_confirm: "Delete this extraction and all associated analyses? This cannot be undone." } },
+          class: "btn btn-error btn-outline btn-sm gap-1" do %>
       <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-              d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
       </svg>
-      Export JSON
-    </a>
-  <% end %>
+      Delete
+    <% end %>
+  </div>
 </div>
 
 <%# Article meta ─────────────────────────────────────────────────────────── %>
@@ -60,6 +72,128 @@
   </div>
 
 <% elsif @extraction.completed? %>
+
+  <%# ── Enrichment: pending spinner ─────────────────────────────────────── %>
+  <% if @extraction.enrichment_pending? %>
+    <div data-controller="polling" data-polling-interval-value="4000"></div>
+    <div class="alert mb-6 bg-base-200 border border-base-300">
+      <span class="loading loading-spinner loading-sm text-warning"></span>
+      <div>
+        <% if @extraction.total_ioc_count == 0 %>
+          <p class="font-semibold text-sm">Analysing article for threat indicators...</p>
+          <p class="text-xs text-base-content/50">No regex IOCs found — Ollama is reading the full article to formulate CVEs, affected software, and vulnerability context. Page will update automatically.</p>
+        <% else %>
+          <p class="font-semibold text-sm">Enriching IOCs with AI context...</p>
+          <p class="text-xs text-base-content/50">Ollama is reading the article to annotate each IOC with role, context and severity. This page will update automatically.</p>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+
+  <%# ── Enrichment: failed ────────────────────────────────────────────────── %>
+  <% if @extraction.enrichment_failed? %>
+    <div class="alert alert-warning mb-6 text-sm">
+      <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
+      </svg>
+      <span>IOC enrichment failed — <%= @extraction.enriched_context["error"] %>. Raw IOCs shown below.</span>
+    </div>
+  <% end %>
+
+  <%# ── Enrichment: success — summary card ──────────────────────────────── %>
+  <% if @extraction.enriched? %>
+    <% ec = @extraction.enriched_context %>
+    <div class="card bg-base-200 border border-warning/20 shadow mb-6">
+      <div class="card-body py-4">
+
+        <%# Header %>
+        <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+          <h2 class="font-semibold text-sm flex items-center gap-2 text-warning">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            AI Intelligence Summary
+            <% if @extraction.llm_iocs_only? %>
+              <span class="badge badge-warning badge-xs" title="No regex IOCs found — all indicators formulated by the LLM from article context">AI-derived</span>
+            <% end %>
+          </h2>
+          <div class="flex flex-wrap gap-2">
+            <% if ec["threat_actor"].present? %>
+              <span class="badge badge-error badge-sm gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                <%= ec["threat_actor"] %>
+              </span>
+            <% end %>
+            <% if ec["campaign"].present? %>
+              <span class="badge badge-warning badge-sm"><%= ec["campaign"] %></span>
+            <% end %>
+            <% Array(ec["attack_phases"]).each do |phase| %>
+              <span class="badge badge-ghost badge-sm font-mono text-xs"><%= phase %></span>
+            <% end %>
+          </div>
+        </div>
+
+        <%# Article summary %>
+        <% if ec["article_summary"].present? %>
+          <p class="text-sm text-base-content/80 leading-relaxed mb-4"><%= ec["article_summary"] %></p>
+        <% end %>
+
+        <%# Enriched IOC table %>
+        <% enriched_iocs = Array(ec["iocs"]) %>
+        <% if enriched_iocs.any? %>
+          <div class="overflow-x-auto">
+            <table class="table table-xs">
+              <thead>
+                <tr class="bg-base-300/50 text-xs">
+                  <th>IOC</th>
+                  <th>Type</th>
+                  <th>Role</th>
+                  <th>Context</th>
+                  <th class="text-center">Severity</th>
+                  <th>Suggested Tools</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% enriched_iocs.each do |ioc| %>
+                  <tr class="hover">
+                    <td class="font-mono text-xs break-all max-w-[150px]"><%= ioc["value"] %></td>
+                    <td><span class="badge badge-ghost badge-xs"><%= ioc["type"] %></span></td>
+                    <td class="text-xs text-base-content/70 whitespace-nowrap"><%= ioc["role"] %></td>
+                    <td class="text-xs text-base-content/60 max-w-xs"><%= ioc["context"] %></td>
+                    <td class="text-center">
+                      <%
+                        sev_class = case ioc["severity"]
+                          when "critical" then "badge-error animate-pulse"
+                          when "high"     then "badge-error"
+                          when "medium"   then "badge-warning"
+                          else                 "badge-info"
+                        end
+                      %>
+                      <span class="badge badge-xs <%= sev_class %>"><%= ioc["severity"] %></span>
+                    </td>
+                    <td>
+                      <div class="flex flex-wrap gap-1">
+                        <% Array(ioc["suggested_tools"]).each do |tool| %>
+                          <span class="badge badge-ghost badge-xs font-mono"><%= tool %></span>
+                        <% end %>
+                      </div>
+                    </td>
+                  </tr>
+                <% end %>
+              </tbody>
+            </table>
+          </div>
+        <% end %>
+
+        <% if ec["recommended_focus"].present? %>
+          <p class="text-xs text-base-content/40 mt-3 border-t border-base-300 pt-3 italic">
+            Focus: <%= ec["recommended_focus"] %>
+          </p>
+        <% end %>
+
+      </div>
+    </div>
+  <% end %>
 
   <%# ── Summary stat pills ──────────────────────────────────────────────── %>
   <div class="flex flex-wrap gap-2 mb-6">
@@ -116,14 +250,19 @@
     </div>
   <% end %>
 
-  <% if @extraction.total_ioc_count == 0 %>
+  <% if @extraction.total_ioc_count == 0 && !@extraction.enriched? %>
+    <%# Only show this when enrichment hasn't run / failed — if it ran, the AI summary card above already covers the zero-regex case %>
     <div class="text-center py-16 text-base-content/40">
       <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto mb-3 opacity-30" fill="none" viewBox="0 0 24 24" stroke="currentColor">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
               d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
       </svg>
       <p class="text-lg font-medium">No IOCs found</p>
-      <p class="text-sm mt-1">The article may not contain recognizable threat indicators.</p>
+      <p class="text-sm mt-1">No recognizable threat indicators in the article.
+        <% if @extraction.enrichment_pending? %>
+          AI analysis is still running...
+        <% end %>
+      </p>
     </div>
   <% end %>
 
