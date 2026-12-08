@@ -69,7 +69,7 @@ Threat Article URL
 | Database | PostgreSQL (primary + cache + queue + cable) |
 | Background jobs | Solid Queue (in-process via Puma plugin) |
 | Frontend | Hotwire (Turbo + Stimulus) · Tailwind CSS · daisyUI |
-| LLM | Ollama (local, default model: `qwen2.5:7b-bolt`) |
+| LLM | Ollama (local, default model: `granite4.1:8b-bolt`) |
 | Bridge | Bolt MCP bridge — Python API exposing 25 security tools over MCP |
 | HTTP clients | HTTParty (sync) · Faraday (streaming NDJSON) · Net::HTTP (Ollama streaming) |
 | Asset pipeline | Propshaft + ImportMap (no build step) |
@@ -81,7 +81,7 @@ Threat Article URL
 
 - Ruby 3.4.3
 - PostgreSQL
-- [Ollama](https://ollama.ai) running locally with the `qwen2.5:7b-bolt` model pulled
+- [Ollama](https://ollama.ai) running locally with the `granite4.1:8b-bolt` model pulled
 - Bolt MCP bridge running (default: `http://localhost:8080`)
 
 ---
@@ -108,7 +108,7 @@ The app will be available at `http://localhost:3000`.
 | Variable | Default | Description |
 |---|---|---|
 | `OLLAMA_URL` | `http://localhost:11434` | Ollama API base URL |
-| `OLLAMA_MODEL` | `qwen2.5:7b-bolt` | Model used for enrichment and assessment |
+| `OLLAMA_MODEL` | `granite4.1:8b-bolt` | Model used for enrichment and assessment |
 | `BOLT_BRIDGE_URL` | `http://localhost:8080` | Bolt MCP bridge base URL |
 
 ---
